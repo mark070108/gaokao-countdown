@@ -1,13 +1,13 @@
-const CACHE_NAME = 'countdown-v9';
+const CACHE_NAME = 'countdown-v10';
 const ASSETS_TO_CACHE = [
     './index.html',
     './manifest.json',
     './icons/app-icon.png',
     './assets/tailwind.js?v=3',
-    './assets/vue.js?v=9',
-    './assets/dayjs-full.js?v=9',
-    './assets/lunar.js?v=9',
-    './assets/html2canvas.js?v=9'
+    './assets/vue.js?v=10',
+    './assets/dayjs-full.js?v=10',
+    './assets/lunar.js?v=10',
+    './assets/html2canvas.js?v=10'
 ];
 
 self.addEventListener('install', (event) => {

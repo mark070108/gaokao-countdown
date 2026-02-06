@@ -89,10 +89,10 @@
             }
         }
     </script>
-    <script src="./assets/vue.js?v=9"></script>
-    <script src="./assets/dayjs-full.js?v=9"></script>
-    <script src="./assets/lunar.js?v=9"></script>
-    <script src="./assets/html2canvas.js?v=9"></script>
+    <script src="./assets/vue.js?v=10"></script>
+    <script src="./assets/dayjs-full.js?v=10"></script>
+    <script src="./assets/lunar.js?v=10"></script>
+    <script src="./assets/html2canvas.js?v=10"></script>
     
     <!-- FontAwesome (Keep CDN for icons, or download if needed, but file size is large) -->
     <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/font-awesome/6.5.1/css/all.min.css" onerror="showError('Failed: FontAwesome (Internet required for icons)')">
@@ -587,14 +587,29 @@
                 };
 
                 const saveData = () => {
-                    localStorage.setItem('countdown_events', JSON.stringify(events.value));
-                    localStorage.setItem('countdown_bg_id', currentBgId.value);
-                    if (customBg.value) localStorage.setItem('countdown_custom_bg', customBg.value);
-                    
-                    // Save New Features
-                    localStorage.setItem('countdown_goals', JSON.stringify(goals.value));
-                    localStorage.setItem('countdown_quotes', JSON.stringify(quotes.value));
-                    localStorage.setItem('countdown_uni', JSON.stringify(dreamUniversity.value));
+                    const safeSetItem = (key, value) => {
+                        try {
+                            localStorage.setItem(key, value);
+                            return true;
+                        } catch (e) {
+                            return false;
+                        }
+                    };
+
+                    let ok = true;
+                    ok = safeSetItem('countdown_events', JSON.stringify(events.value)) && ok;
+                    ok = safeSetItem('countdown_bg_id', currentBgId.value) && ok;
+                    if (customBg.value) ok = safeSetItem('countdown_custom_bg', customBg.value) && ok;
+                    else localStorage.removeItem('countdown_custom_bg');
+
+                    ok = safeSetItem('countdown_goals', JSON.stringify(goals.value)) && ok;
+                    ok = safeSetItem('countdown_quotes', JSON.stringify(quotes.value)) && ok;
+                    ok = safeSetItem('countdown_uni', JSON.stringify(dreamUniversity.value)) && ok;
+                    if (currentQuote.value && currentQuote.value.id != null) {
+                        ok = safeSetItem('countdown_current_quote_id', String(currentQuote.value.id)) && ok;
+                    }
+
+                    if (!ok) alert('部分设置未能保存：可能是手机浏览器存储空间不足或图片过大。建议换小一点的图片，或在浏览器里清理站点数据后重试。');
                 };
 
                 // Event Logic
@@ -665,16 +680,45 @@
                     saveData();
                 };
 
-                const handleGlobalBgUpload = (e) => {
+                const handleGlobalBgUpload = async (e) => {
                     const file = e.target.files[0];
                     if (file) {
-                        const reader = new FileReader();
-                        reader.onload = (res) => {
-                            customBg.value = res.target.result;
+                        const readAsDataURL = (f) => new Promise((resolve, reject) => {
+                            const reader = new FileReader();
+                            reader.onload = () => resolve(reader.result);
+                            reader.onerror = () => reject(new Error('read_failed'));
+                            reader.readAsDataURL(f);
+                        });
+
+                        const compressDataURL = (dataURL, maxSide, quality) => new Promise((resolve, reject) => {
+                            const img = new Image();
+                            img.onload = () => {
+                                const w0 = img.width || 1;
+                                const h0 = img.height || 1;
+                                const scale = Math.min(1, maxSide / Math.max(w0, h0));
+                                const w = Math.max(1, Math.round(w0 * scale));
+                                const h = Math.max(1, Math.round(h0 * scale));
+                                const canvas = document.createElement('canvas');
+                                canvas.width = w;
+                                canvas.height = h;
+                                const ctx = canvas.getContext('2d');
+                                if (!ctx) return reject(new Error('canvas_failed'));
+                                ctx.drawImage(img, 0, 0, w, h);
+                                resolve(canvas.toDataURL('image/jpeg', quality));
+                            };
+                            img.onerror = () => reject(new Error('img_failed'));
+                            img.src = dataURL;
+                        });
+
+                        try {
+                            const raw = await readAsDataURL(file);
+                            const compressed = await compressDataURL(raw, 1280, 0.82);
+                            customBg.value = compressed;
                             currentBgId.value = 'custom';
                             saveData();
-                        };
-                        reader.readAsDataURL(file);
+                        } catch (err) {
+                            alert('读取或处理图片失败，请换一张图片再试。');
+                        }
                     }
                 };
                 
@@ -809,6 +853,7 @@
                 const refreshQuote = () => {
                      if (!Array.isArray(quotes.value) || quotes.value.length === 0) {
                          currentQuote.value = { id: 0, text: '加油！', author: '佚名', votes: 0 };
+                         localStorage.setItem('countdown_current_quote_id', '0');
                          return;
                      }
                      let nextIndex = Math.floor(Math.random() * quotes.value.length);
@@ -817,6 +862,7 @@
                          nextIndex = Math.floor(Math.random() * quotes.value.length);
                      }
                      currentQuote.value = quotes.value[nextIndex];
+                     localStorage.setItem('countdown_current_quote_id', String(currentQuote.value.id));
                 };
 
                 const voteQuote = (id) => {
@@ -870,6 +916,18 @@
                     saveData();
                     showQuoteEditor.value = false;
                 };
+
+                const initQuote = () => {
+                    const savedId = localStorage.getItem('countdown_current_quote_id');
+                    if (savedId != null) {
+                        const found = (quotes.value || []).find(q => String(q.id) === String(savedId));
+                        if (found) {
+                            currentQuote.value = found;
+                            return;
+                        }
+                    }
+                    refreshQuote();
+                };
                 
                 const handleUniLogoUpload = (e) => {
                     const file = e.target.files[0];
@@ -887,8 +945,7 @@
                 // Lifecycle
                 onMounted(() => {
                     loadData();
-                    // Init quote
-                    refreshQuote();
+                    initQuote();
                     
                     // Register Service Worker
                     if ('serviceWorker' in navigator) {
